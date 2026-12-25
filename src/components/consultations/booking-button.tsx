@@ -3,9 +3,7 @@
 import { useAuth } from "@/components/providers/auth-provider";
 import { useRouter } from "next/navigation";
 import { Lock, MessageCircle } from "lucide-react";
-
-// رقم الواتساب الخاص بالأدمن
-const ADMIN_WHATSAPP_NUMBER = "201000000000";
+import { whatsappLink } from "@/lib/whatsapp";
 
 interface BookingButtonProps {
   service: {
@@ -37,8 +35,7 @@ export default function BookingButton({ service, themeColor }: BookingButtonProp
 
 يرجى تزويدي بالمواعيد المتاحة وتفاصيل الدفع.`;
 
-    const whatsappUrl = `https://wa.me/${ADMIN_WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
-    window.open(whatsappUrl, "_blank");
+    window.open(whatsappLink(message), "_blank", "noopener");
   };
 
   return (

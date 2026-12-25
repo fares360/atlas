@@ -1,20 +1,23 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/current-user";
 import { revalidatePath } from "next/cache";
+
+function readPrice(formData: FormData) {
+  const price = Number(formData.get("price"));
+  if (!Number.isFinite(price) || price < 0) throw new Error("السعر غير صحيح");
+  return price;
+}
 
 // 1. تعديل كتاب (تم الإصلاح: يحافظ على البيانات الداخلية ولا يمسحها)
 export async function updateBook(id: string, formData: FormData) {
+  await requireAdmin();
   const supabase = await createClient();
   
-  // التحقق من الصلاحية
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
-    throw new Error("غير مصرح لك بالقيام بهذا الإجراء");
-  }
 
   const title = formData.get("title") as string;
-  const price = Number(formData.get("price"));
+  const price = readPrice(formData);
   const description = formData.get("description") as string;
   const is_available = formData.get("is_available") === "on"; 
 
@@ -54,16 +57,12 @@ export async function updateBook(id: string, formData: FormData) {
 
 // 2. تعديل استشارة
 export async function updateConsultation(id: string, formData: FormData) {
+  await requireAdmin();
   const supabase = await createClient();
   
-  // التحقق من الصلاحية
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
-    throw new Error("غير مصرح لك بالقيام بهذا الإجراء");
-  }
   
   const title = formData.get("title") as string;
-  const price = Number(formData.get("price"));
+  const price = readPrice(formData);
   const duration = formData.get("duration") as string;
   
   // استلام الوصف والمميزات
@@ -78,8 +77,13 @@ export async function updateConsultation(id: string, formData: FormData) {
         .filter(f => f !== "") // إزالة السطور الفارغة
     : [];
 
-  // يفضل أيضاً هنا تطبيق نفس منطق الدمج إذا كان هناك بيانات أخرى في الميتاداتا
-  // لكن حالياً سنقوم بالتحديث المباشر كما هو، لأن الاستشارات غالباً تعتمد على الوصف والمميزات فقط
+  // Keep whatever else is stored in metadata, as updateBook does
+  const { data: current } = await supabase
+    .from("consultation_types")
+    .select("metadata")
+    .eq("id", id)
+    .single();
+
   const { error } = await supabase
     .from("consultation_types")
     .update({ 
@@ -87,6 +91,7 @@ export async function updateConsultation(id: string, formData: FormData) {
       price, 
       duration,
       metadata: {
+        ...(current?.metadata ?? {}),
         description,
         features
       }

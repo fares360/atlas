@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, Suspense } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useCart } from "@/components/providers/cart-provider";
@@ -14,31 +14,23 @@ function PaymentCallbackContent() {
   );
 
   useEffect(() => {
-    // 1. استخراج البيانات من رابط Paymob
-    const success = searchParams.get("success");
-    const orderId = searchParams.get("merchant_order_id"); // هذا هو الـ ID بتاعنا في Supabase
-
     async function confirmPayment() {
-      if (success === "true" && orderId) {
-        try {
-          // 2. استدعاء الـ API لتحديث الداتابيز
-          const res = await fetch("/api/payment/confirm", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ orderId, success }),
-          });
-
-          if (res.ok) {
-            setStatus("success");
-            clearCart();
-          } else {
-            setStatus("failed");
-          }
-        } catch (error) {
-          console.error(error);
+      try {
+        // The server checks Paymob's signature on this query string
+        const res = await fetch("/api/payment/confirm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: searchParams.toString() }),
+        });
+        const result = await res.json();
+        if (res.ok && result.status === "paid") {
+          setStatus("success");
+          clearCart();
+        } else {
           setStatus("failed");
         }
-      } else {
+      } catch (error) {
+        console.error(error);
         setStatus("failed");
       }
     }
@@ -57,7 +49,6 @@ function PaymentCallbackContent() {
     );
   }
 
-  // ... (باقي كود التصميم للنجاح والفشل كما هو في ملفك السابق)
   if (status === "success") {
     return (
       <div className="bg-white p-8 rounded-3xl shadow-xl border border-green-200 text-center max-w-md w-full animate-in zoom-in-95">

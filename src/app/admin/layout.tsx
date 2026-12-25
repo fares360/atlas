@@ -7,7 +7,6 @@ import {
   BookOpen, 
   Users, 
   LogOut,
-  Library,
   FileText,
   MessageSquare  
 } from "lucide-react";
@@ -19,7 +18,6 @@ const menuItems = [
   { name: "إدارة الاستشارات", href: "/admin/consultations", icon: Users },
   { name: "إدارة المقالات", href: "/admin/articles", icon: FileText },
   { name: "إدارة المحادثات", href: "/admin/chat", icon: MessageSquare },
-  { name: "إدارة الدبلومات", href: "/admin/diplomas", icon: Library },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

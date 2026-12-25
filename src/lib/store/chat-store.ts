@@ -1,5 +1,7 @@
 import { create } from 'zustand';
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
+import { draftMessage, mergeMessage } from './merge-message';
 
 export type Message = {
   id: string;
@@ -25,7 +27,7 @@ interface ChatState {
 }
 
 const supabase = createClient();
-const generateId = () => Math.random().toString(36).substring(2, 9) + Date.now().toString(36);
+let channel: RealtimeChannel | null = null;
 
 export const useChatStore = create<ChatState>((set, get) => ({
   messages: [],
@@ -56,16 +58,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!conversationId) return;
 
     // إضافة الرسالة محلياً فوراً (Optimistic UI)
-    const optimisticMessage: Message = {
-        id: generateId(),
-        conversation_id: conversationId,
-        sender_id: userId,
-        content,
-        created_at: new Date().toISOString(),
-        is_read: false
-    };
-
-    set((state) => ({ messages: [...state.messages, optimisticMessage] }));
+    const draft = draftMessage(conversationId, userId, content);
+    set((state) => ({ messages: [...state.messages, draft] }));
 
     const { error } = await supabase.from('messages').insert({
       conversation_id: conversationId,
@@ -74,19 +68,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
     });
 
     if (error) {
-        console.error('Error sending message:', error);
+      console.error('Error sending message:', error);
+      // It was not sent, so do not keep showing it as if it was
+      set((state) => ({ messages: state.messages.filter((m) => m.id !== draft.id) }));
     }
   },
 
   subscribeToMessages: (conversationId) => {
-    const state = get();
-    // إلغاء أي قناة قديمة
-    supabase.removeAllChannels();
-
-    console.log("🔌 Connecting to Chat Room:", conversationId);
-
-    supabase
-      .channel(`room:${conversationId}`) // اسم القناة
+    get().unsubscribe();
+    channel = supabase
+      .channel(`room:${conversationId}`)
       .on(
         'postgres_changes',
         {
@@ -96,33 +87,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
           filter: `conversation_id=eq.${conversationId}`,
         },
         (payload) => {
-          const newMessage = payload.new as Message;
-          console.log("📨 Received:", newMessage);
-
-          set((currentState) => {
-            // التحقق بالـ ID فقط لمنع التكرار
-            // لو الرسالة موجودة بالفعل (أنا اللي باعتها)، متضيفهاش تاني
-            // لو الرسالة جديدة (من الأدمن)، ضيفها فوراً
-            
-            // مقارنة تقريبية للتأكد إن الرسالة دي مش هي اللي أنا لسا باعتها (Optimistic)
-            const isDuplicate = currentState.messages.some(m => 
-                (m.content === newMessage.content && m.sender_id === newMessage.sender_id) || 
-                m.id === newMessage.id
-            );
-
-            if (isDuplicate) return currentState;
-
-            return { messages: [...currentState.messages, newMessage] };
-          });
+          set((state) => ({
+            messages: mergeMessage(state.messages, payload.new as Message),
+          }));
         }
       )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') console.log("✅ Connected!");
-      });
+      .subscribe();
   },
 
+  // Only this chat's channel: the admin inbox has its own
   unsubscribe: () => {
-    supabase.removeAllChannels();
+    if (channel) supabase.removeChannel(channel);
+    channel = null;
   },
 
   clearChat: async () => {

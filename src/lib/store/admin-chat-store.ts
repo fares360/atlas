@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createClient } from '@/lib/supabase/client';
-import { Message } from './chat-store';
+import type { Message } from './chat-store';
+import { draftMessage, mergeMessage } from './merge-message';
 
 type Profile = { full_name: string | null; phone: string | null; };
 type Conversation = {
@@ -20,7 +21,7 @@ interface AdminChatState {
   fetchConversations: () => Promise<void>;
   selectConversation: (id: string) => Promise<void>;
   sendMessage: (content: string, adminId: string) => Promise<void>;
-  subscribeToAll: () => void;
+  subscribeToAll: () => () => void;
 }
 
 const supabase = createClient();
@@ -61,53 +62,39 @@ export const useAdminChatStore = create<AdminChatState>((set, get) => ({
     const { selectedConversationId } = get();
     if (!selectedConversationId) return;
 
-    // Optimistic Update (عرض فوري للأدمن)
-    const tempMsg: Message = {
-        id: Math.random().toString(),
-        conversation_id: selectedConversationId,
-        sender_id: adminId,
-        content,
-        created_at: new Date().toISOString(),
-        is_read: true
-    };
-    set(state => ({ messages: [...state.messages, tempMsg] }));
+    const draft = draftMessage(selectedConversationId, adminId, content);
+    set((state) => ({ messages: [...state.messages, draft] }));
 
-    await supabase.from('messages').insert({
+    const { error } = await supabase.from('messages').insert({
       conversation_id: selectedConversationId,
       sender_id: adminId,
       content,
     });
-    
-    // لا نحتاج لتحديث الوقت يدوياً لأننا عملنا Trigger في قاعدة البيانات
+    if (error) {
+      console.error('Error sending message:', error);
+      set((state) => ({ messages: state.messages.filter((m) => m.id !== draft.id) }));
+    }
   },
 
+  // Returns the function that stops listening
   subscribeToAll: () => {
-    const channel = supabase.channel('admin-dashboard');
-
-    channel
+    const channel = supabase
+      .channel('admin-dashboard')
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'messages' },
         (payload) => {
-            const state = get();
-            const newMessage = payload.new as Message;
-            
-            console.log("🔔 New message for Admin:", newMessage);
-
-            // 1. لو الأدمن فاتح نفس المحادثة، اعرض الرسالة فوراً
-            if (state.selectedConversationId === newMessage.conversation_id) {
-                // تأكد أن الرسالة ليست رسالتي (عشان التكرار)
-                const isMyMessage = state.messages.some(m => m.content === newMessage.content && Math.abs(new Date(m.created_at).getTime() - new Date(newMessage.created_at).getTime()) < 2000);
-                
-                if (!isMyMessage) {
-                    set((prev) => ({ messages: [...prev.messages, newMessage] }));
-                }
-            }
-            
-            // 2. في كل الأحوال، حدث القائمة الجانبية (عشان المحادثة تطلع فوق)
-            get().fetchConversations();
+          const saved = payload.new as Message;
+          if (get().selectedConversationId === saved.conversation_id) {
+            set((state) => ({ messages: mergeMessage(state.messages, saved) }));
+          }
+          // Moves the conversation to the top of the list
+          get().fetchConversations();
         }
       )
       .subscribe();
-  }
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  },
 }));

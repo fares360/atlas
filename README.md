@@ -1,81 +1,49 @@
-# 🌐 Atlas Platform
+# Mawaddah Academy
 
-> Modern, scalable full-stack web application engineered with **Next.js 15 (App Router)**, **Supabase SSR**, **AWS S3 Presigned Uploads**, **TipTap Rich Text Editor**, and **Tailwind CSS**.
+An Arabic (RTL) platform for a family consultant: paid books, training programs, consultations and articles, with an admin area to run it.
 
-[![Next.js](https://img.shields.io/badge/Next.js-15-black?style=flat-square&logo=next.js)](https://nextjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
-[![Supabase](https://img.shields.io/badge/Supabase-SSR_Auth-emerald?style=flat-square&logo=supabase)](https://supabase.com/)
-[![AWS S3](https://img.shields.io/badge/AWS-S3_Presigned_URLs-orange?style=flat-square&logo=amazons3)](https://aws.amazon.com/s3/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind-CSS_v3-38bdf8?style=flat-square&logo=tailwindcss)](https://tailwindcss.com/)
+**Stack:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, Supabase (PostgreSQL, Auth, Realtime), Cloudflare R2, Paymob
 
----
+## What it does
 
-## ⚡ Architectural Highlights
+**Visitors** read articles, browse programs and books, book consultations over WhatsApp, and sign in with email or Google.
 
-1. **Direct-to-Cloud Asset Uploads (AWS S3 Presigned URLs):**
-   * Eliminates server payload bottlenecks by generating secure, time-limited presigned URLs on the backend (`@aws-sdk/s3-request-presigner`).
-   * The client streams large media files directly to Amazon S3 buckets with strict MIME validation.
+**Customers** pay by card through Paymob, download their books from a personal library, and chat with the academy.
 
-2. **Modern Server-Side Authentication (`@supabase/ssr`):**
-   * Implements secure, cookie-based session synchronization between Next.js Server Components, Client Components, and Route Handlers.
-   * Middleware-level route protection and Row-Level Security (RLS) policies.
+**Admins** edit books, prices and consultations, write articles in a rich-text editor (TipTap), answer chats, and see sales totals.
 
-3. **Modular Block & Rich Text Editing (TipTap):**
-   * Headless, extensible editor with custom styling, color palettes, link previews, and inline image handlers.
+## How the important parts work
 
-4. **Robust Schema Validations & State Architecture:**
-   * End-to-end form verification combining **Zod** with **React Hook Form** for zero unhandled client/server validation errors.
-   * Predictable global client state driven by **Zustand**.
+- **Prices come from the database.** The checkout sends item ids only. Database triggers price each item and total the order before Paymob is called.
+- **An order is paid only when Paymob's signature says so.** The webhook and the page the customer returns to both check the HMAC-SHA512 signature. The signed Paymob order id must match the one saved on our order, so a real callback cannot be replayed on another order, and the amount must match the total.
+- **Books are private.** The server checks the signed-in user's paid orders, then creates a Cloudflare R2 link that expires after one hour.
+- **Admin rights are checked on the server** for every admin action and upload, not only in the page.
+- **Uploads go straight to R2** with a five-minute link. The server picks the file name and only accepts images.
 
----
+## Run it
 
-## 🛠️ Tech Stack & Dependencies
+You need Node.js 22.18+ and a Supabase project.
 
-* **Framework:** Next.js 15 (App Router, Server Components & Server Actions)
-* **Language:** TypeScript
-* **UI & Styling:** Tailwind CSS, Radix UI Primitives, Lucide Icons, Framer Motion
-* **Database & Auth:** Supabase (`@supabase/ssr`, `@supabase/supabase-js`)
-* **Storage:** AWS S3 SDK (`@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`)
-* **State Management:** Zustand
-* **Form Handling:** React Hook Form + Zod (`@hookform/resolvers`)
-* **Rich Text:** TipTap Editor Suite
-
----
-
-## 🚀 Getting Started
-
-### 1. Clone the repository
-```bash
-git clone https://github.com/fares360/atlas.git
-cd atlas
-```
-
-### 2. Install dependencies
 ```bash
 npm install
+cp .env.example .env.local   # then fill it in
+npm run dev                  # http://localhost:3000
 ```
 
-### 3. Configure environment variables
-Create a `.env.local` file in the root directory:
-```env
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+The database schema is not part of this repository yet. The code expects the tables `profiles`, `books`, `consultation_types`, `orders`, `order_items`, `downloads_log`, `articles`, `conversations` and `messages`, the `has_purchased_book` function, and the triggers that price order items. Row-level security must stop users from changing `orders`, `order_items` and `profiles.is_admin` themselves. Run the files in `supabase/migrations` on an existing database.
 
-AWS_ACCESS_KEY_ID=your_aws_key
-AWS_SECRET_ACCESS_KEY=your_aws_secret
-AWS_REGION=your_aws_region
-AWS_S3_BUCKET_NAME=your_s3_bucket
-```
+In the Paymob integration, set:
 
-### 4. Run the development server
+- Transaction processed callback: `https://<your-site>/api/payment/webhook`
+- Transaction response callback: `https://<your-site>/payment/callback`
+
+## Checks
+
 ```bash
-npm run dev
+npm test        # payment signatures, order settlement, redirects, chat
+npm run build
 ```
-Open [http://localhost:3000](http://localhost:3000) to view the application.
 
----
+## Author
 
-## 👨‍💻 Author
-**Fares Haitham**  
-* GitHub: [@fares360](https://github.com/fares360)  
-* LinkedIn: [fares-haitham](https://linkedin.com/in/fares-haitham)
+**Fares Haitham** · [GitHub](https://github.com/fares360) · [LinkedIn](https://linkedin.com/in/fares-haitham)

@@ -1,164 +1,147 @@
-import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { paymentRef } from "@/lib/payments/settle";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getCurrentUser } from "@/lib/supabase/current-user";
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+const PAYMOB_API = "https://accept.paymob.com/api";
 
-export async function POST(request: Request) {
+const checkoutSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        id: z.union([z.string().min(1), z.number()]),
+        type: z.enum(["book", "consultation"]),
+      })
+    )
+    .min(1)
+    .max(50),
+  billingData: z.object({
+    first_name: z.string().trim().min(1).max(100),
+    last_name: z.string().trim().min(1).max(100),
+    email: z.email(),
+    phone_number: z.string().trim().min(5).max(30),
+  }),
+});
+
+async function paymob<T>(path: string, body: object): Promise<T> {
+  const response = await fetch(`${PAYMOB_API}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`Paymob ${path}: ${response.status}`);
+  return response.json();
+}
+
+export async function POST(request: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "يرجى تسجيل الدخول أولاً" }, { status: 401 });
+  }
+
+  const parsed = checkoutSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "بيانات الطلب غير مكتملة" }, { status: 400 });
+  }
+  const { items, billingData } = parsed.data;
+  const db = createAdminClient();
+  let orderId: string | null = null;
+
   try {
-    const body = await request.json();
-    const { userId, items, billingData } = body;
-
-    console.log("🚀 1. بدء عملية الدفع لليوزر:", userId);
-
-    // 1. إنشاء الطلب الرئيسي
-    const { data: order, error: orderError } = await supabaseAdmin
+    const { data: order, error: orderError } = await db
       .from("orders")
       .insert({
-        user_id: userId,
+        user_id: user.id,
         status: "pending",
         total_amount: 0,
         payment_method: "paymob_card",
       })
-      .select()
+      .select("id")
       .single();
+    if (orderError) throw orderError;
+    orderId = order.id;
 
-    if (orderError) {
-      console.error("❌ خطأ أثناء إنشاء الطلب (Orders Table):", orderError);
-      throw new Error(`Failed to create order: ${orderError.message}`);
-    }
-
-    // 2. تجهيز وإدخال العناصر (Order Items)
-    // نستخدم مصفوفة لمعالجة أي أخطاء في الـ IDs القادمة من السلة
-    const orderItems = items.map((item: any) => {
-      // التحقق من نوع المنتج وتوجيهه للعمود الصحيح
-      const isBook = item.type === "book";
-
-      return {
+    const { error: itemsError } = await db.from("order_items").insert(
+      items.map((item) => ({
         order_id: order.id,
-        item_type: isBook ? "book" : "consultation",
-        book_id: isBook ? item.id : null,
-        consultation_id: !isBook ? item.id : null,
-        price: 0, // سيتم تحديثه بواسطة تريجر sanitize_item_price
-      };
-    });
-
-    console.log(
-      "📦 محاولة إدخال العناصر:",
-      JSON.stringify(orderItems, null, 2)
+        item_type: item.type,
+        book_id: item.type === "book" ? item.id : null,
+        consultation_id: item.type === "consultation" ? item.id : null,
+        price: 0, // the sanitize_item_price trigger sets the real price
+      }))
     );
+    if (itemsError) throw itemsError;
 
-    const { error: itemsError } = await supabaseAdmin
-      .from("order_items")
-      .insert(orderItems);
-
-    if (itemsError) {
-      // طباعة تفاصيل الخطأ كاملة لمعرفة أي سطر فشل ولماذا (مثلاً: UUID invalid)
-      console.error("❌ تفاصيل خطأ إدخال العناصر (Order_Items Table):", {
-        message: itemsError.message,
-        details: itemsError.details,
-        hint: itemsError.hint,
-        code: itemsError.code,
-      });
-
-      // حذف الطلب الرئيسي لضمان عدم وجود بيانات معلقة (Rollback)
-      await supabaseAdmin.from("orders").delete().eq("id", order.id);
-
-      throw new Error(`Failed to insert order items: ${itemsError.message}`);
-    }
-
-    // 3. جلب الإجمالي بعد حسابات التريجرز
-    const { data: finalOrder, error: fetchError } = await supabaseAdmin
+    // The total after the database triggers priced each item
+    const { data: priced, error: totalError } = await db
       .from("orders")
       .select("total_amount")
       .eq("id", order.id)
       .single();
+    if (totalError) throw totalError;
+    const amountCents = Math.round(Number(priced.total_amount) * 100);
+    if (!(amountCents > 0)) throw new Error("Order total is zero");
 
-    const realTotalAmount = finalOrder?.total_amount || 0;
+    const { token: authToken } = await paymob<{ token: string }>("/auth/tokens", {
+      api_key: process.env.PAYMOB_API_KEY,
+    });
 
-    if (realTotalAmount === 0) {
-      console.error(
-        "⚠️ الإجمالي صفر! قد يكون هناك مشكلة في الـ IDs المرسلة أو أسعار المنتجات في DB."
-      );
-      throw new Error("Invalid order total (0)");
-    }
+    const paymobOrder = await paymob<{ id: number }>("/ecommerce/orders", {
+      auth_token: authToken,
+      delivery_needed: "false",
+      amount_cents: String(amountCents),
+      currency: "EGP",
+      merchant_order_id: order.id,
+      items: [],
+    });
 
-    console.log(`💰 الإجمالي الحقيقي المحسوب: ${realTotalAmount}`);
+    // Must be saved before the customer can pay: callbacks are matched against it
+    const { error: refError } = await db
+      .from("orders")
+      .update({ payment_ref: paymentRef(paymobOrder.id) })
+      .eq("id", order.id);
+    if (refError) throw refError;
 
-    // 4. الربط مع Paymob
-    const amountCents = Math.round(Number(realTotalAmount) * 100);
-
-    // Auth Token
-    const authResponse = await fetch(
-      "https://accept.paymob.com/api/auth/tokens",
+    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? request.nextUrl.origin;
+    const { token: paymentToken } = await paymob<{ token: string }>(
+      "/acceptance/payment_keys",
       {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ api_key: process.env.PAYMOB_API_KEY }),
+        auth_token: authToken,
+        amount_cents: String(amountCents),
+        expiration: 3600,
+        order_id: paymobOrder.id,
+        billing_data: {
+          ...billingData,
+          apartment: "NA",
+          floor: "NA",
+          street: "NA",
+          building: "NA",
+          shipping_method: "NA",
+          postal_code: "NA",
+          city: "Cairo",
+          country: "EG",
+          state: "NA",
+        },
+        currency: "EGP",
+        integration_id: process.env.PAYMOB_INTEGRATION_ID,
+        redirection_url: `${siteUrl}/payment/callback`,
+        lock_order_when_paid: "false",
       }
     );
-    const authData = await authResponse.json();
-
-    // Order Registration
-    const orderResponse = await fetch(
-      "https://accept.paymob.com/api/ecommerce/orders",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          auth_token: authData.token,
-          delivery_needed: "false",
-          amount_cents: amountCents.toString(),
-          currency: "EGP",
-          merchant_order_id: order.id,
-          items: [],
-        }),
-      }
-    );
-    const paymobOrderData = await orderResponse.json();
-
-    // Payment Key
-    const keyResponse = await fetch(
-      "https://accept.paymob.com/api/acceptance/payment_keys",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          auth_token: authData.token,
-          amount_cents: amountCents.toString(),
-          expiration: 3600,
-          order_id: paymobOrderData.id,
-          billing_data: {
-            apartment: "NA",
-            email: billingData.email,
-            floor: "NA",
-            first_name: billingData.first_name || "Guest",
-            street: "NA",
-            building: "NA",
-            phone_number: billingData.phone_number,
-            shipping_method: "NA",
-            postal_code: "NA",
-            city: "Cairo",
-            country: "EG",
-            last_name: billingData.last_name || "User",
-            state: "NA",
-          },
-          currency: "EGP",
-          integration_id: process.env.PAYMOB_INTEGRATION_ID,
-          redirection_url: "http://localhost:3000/payment/success",
-          lock_order_when_paid: "false",
-        }),
-      }
-    );
-    const keyData = await keyResponse.json();
 
     return NextResponse.json({
-      paymentUrl: `https://accept.paymob.com/api/acceptance/iframes/${process.env.PAYMOB_IFRAME_ID}?payment_token=${keyData.token}`,
+      paymentUrl: `${PAYMOB_API}/acceptance/iframes/${process.env.PAYMOB_IFRAME_ID}?payment_token=${paymentToken}`,
     });
-  } catch (error: any) {
-    console.error("🔥 خطأ نهائي في الـ API:", error.message);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    console.error("Checkout error:", error);
+    // Nobody can pay for it, so do not leave it waiting
+    if (orderId) {
+      await db.from("orders").update({ status: "cancelled" }).eq("id", orderId);
+    }
+    return NextResponse.json(
+      { error: "تعذر بدء عملية الدفع. حاول مرة أخرى." },
+      { status: 502 }
+    );
   }
 }

@@ -2,18 +2,15 @@
 
 import React, { useState, useEffect } from "react";
 import { cn } from "@/lib/utils"; 
+import { whatsappLink } from "@/lib/whatsapp";
 
 export const WhatsAppButton = () => {
   const [isVisible, setIsVisible] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
 
-  // 1. رقم الهاتف والرسالة
-  const phoneNumber = "201xxxxxxxxx"; 
   const defaultMessage = "السلام عليكم، تفاصيل أكثر عن الخدمات المتاحة؟";
 
-  const whatsappUrl = `https://wa.me/${phoneNumber}?text=${encodeURIComponent(
-    defaultMessage
-  )}`;
+  const whatsappUrl = whatsappLink(defaultMessage);
 
   useEffect(() => {
     const timer = setTimeout(() => {

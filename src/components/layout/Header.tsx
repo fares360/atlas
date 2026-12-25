@@ -269,7 +269,7 @@ export default function Header() {
                 </>
               ) : (
                 <Link
-                  href="auth/login"
+                  href="/auth/login"
                   className="flex items-center justify-center gap-2 w-full px-4 py-2 text-white bg-primary rounded-md"
                   onClick={() => setMobileMenuOpen(false)}
                 >

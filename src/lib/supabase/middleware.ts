@@ -38,7 +38,7 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   // Protected Routes Configuration
-  const protectedPaths = ["/library", "/profile", "/admin", "/checkout"];
+  const protectedPaths = ["/library", "/admin", "/checkout"];
   const isProtectedPath = protectedPaths.some((path) =>
     request.nextUrl.pathname.startsWith(path)
   );
@@ -70,7 +70,8 @@ export async function updateSession(request: NextRequest) {
   
   if (isAuthPath && user) {
      const url = request.nextUrl.clone();
-     url.pathname = "/profile"; // Or default dashboard
+     url.pathname = "/library";
+     url.search = "";
      return NextResponse.redirect(url);
   }
 

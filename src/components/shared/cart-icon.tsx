@@ -1,1 +1,0 @@
-// Cart icon component

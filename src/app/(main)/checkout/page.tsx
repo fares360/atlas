@@ -141,7 +141,6 @@ export default function CheckoutPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userId: user.id,
           items: apiItems,
           billingData: {
             first_name: formData.firstName,

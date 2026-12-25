@@ -1,55 +1,43 @@
-import { createClient } from "@/lib/supabase/server";
-import { getPresignedUploadUrl } from "@/lib/r2-upload";
 import { NextResponse } from "next/server";
+import { getImageUploadUrl, isAllowedImage } from "@/lib/r2";
+import { getCurrentUser } from "@/lib/supabase/current-user";
 
+/** Gives an admin a five-minute link to upload one article image straight to R2. */
 export async function POST(request: Request) {
-  try {
-    // 1. التحقق من الأدمن
-    const supabase = await createClient(); // ✅ Added await
-    const { data: { user } } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!(await user.isAdmin())) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    // 2. Mock Mode (للتطوير المحلي بدون R2)
-    // إذا لم تكن مفاتيح R2 موجودة في ملف .env، سنقوم بمحاكاة الرفع
-    if (!process.env.R2_ACCESS_KEY_ID || !process.env.R2_SECRET_ACCESS_KEY) {
-      console.warn("⚠️ R2 Keys missing. Running in Mock Mode.");
-      return NextResponse.json({ 
-        isMock: true, // علامة لنخبر الفرونت إند أننا في وضع المحاكاة
-        uploadUrl: null, 
-        publicUrl: "https://placehold.co/600x400/2A5B68/ffffff?text=Mock+Image+Uploaded", // صورة مؤقتة
-        fileKey: "mock-key"
-      });
-    }
-
-    // 3. الوضع الحقيقي (Production)
-    const body = await request.json();
-    const { filename, contentType, folder } = body;
-
-    if (!filename || !contentType) {
-      return NextResponse.json({ error: "Missing filename or contentType" }, { status: 400 });
-    }
-
-    const { uploadUrl, fileKey, publicUrl } = await getPresignedUploadUrl(
-      filename, 
-      contentType, 
-      folder || 'articles'
-    );
-
-    return NextResponse.json({ 
-      isMock: false,
-      uploadUrl, 
-      fileKey, 
-      publicUrl 
-    });
-
-  } catch (error) {
-    console.error("Upload Error:", error);
+  const body = await request.json().catch(() => null);
+  if (!isAllowedImage(body?.contentType)) {
     return NextResponse.json(
-      { error: "Internal Server Error" }, 
-      { status: 500 }
+      { error: "Only JPEG, PNG, WebP and GIF images are allowed" },
+      { status: 400 }
     );
+  }
+
+  // Lets the article form be tried locally without a storage account
+  if (process.env.NODE_ENV === "development" && !process.env.R2_ACCESS_KEY_ID) {
+    return NextResponse.json({
+      isMock: true,
+      uploadUrl: null,
+      fileKey: "mock-key",
+      publicUrl:
+        "https://placehold.co/600x400/2A5B68/ffffff?text=Mock+Image+Uploaded",
+    });
+  }
+
+  try {
+    return NextResponse.json({
+      isMock: false,
+      ...(await getImageUploadUrl(body.contentType)),
+    });
+  } catch (error) {
+    console.error("Upload error:", error);
+    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

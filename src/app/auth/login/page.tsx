@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema, LoginForm } from "@/lib/schemas";
 import { Mail, Lock, ArrowLeft, Loader2, AlertCircle } from "lucide-react";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { safeNext } from "@/lib/safe-next";
 
 // مكون أيقونة جوجل
 const GoogleIcon = () => (
@@ -35,10 +36,13 @@ const GoogleIcon = () => (
   </svg>
 );
 
-export default function LoginPage() {
+function LoginContent() {
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
+  const searchParams = useSearchParams();
+  const [errorMsg, setErrorMsg] = useState(
+    searchParams.has("error") ? "تعذر إكمال تسجيل الدخول. حاول مرة أخرى." : ""
+  );
   const router = useRouter();
   const supabase = createClient();
 
@@ -68,7 +72,7 @@ export default function LoginPage() {
       }
 
       router.refresh();
-      router.push("/atlas");
+      router.push(safeNext(searchParams.get("next"), "/atlas"));
     } catch (error) {
       setErrorMsg("حدث خطأ غير متوقع");
       setIsLoading(false);
@@ -84,7 +88,9 @@ export default function LoginPage() {
         provider: "google",
         options: {
           // نوجه المستخدم لصفحة الـ callback مع تحديد الوجهة النهائية للأطلس
-          redirectTo: `${location.origin}/auth/callback?next=/`,
+          redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(
+            safeNext(searchParams.get("next"), "/")
+          )}`,
           queryParams: {
             access_type: "offline",
             prompt: "consent",
@@ -208,5 +214,13 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginContent />
+    </Suspense>
   );
 }

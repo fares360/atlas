@@ -77,7 +77,7 @@ const SEARCH_ITEMS = [
     id: "my-library",
     title: "مكتبتي (الكتب المشتراة)",
     type: "حسابي",
-    href: "/my-library",
+    href: "/library",
     icon: BookOpen,
   },
 ];

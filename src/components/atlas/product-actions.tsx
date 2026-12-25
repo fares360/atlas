@@ -68,6 +68,7 @@ export default function ProductActions({
             .eq("book_id", productId)
             .eq("orders.user_id", user.id)
             .eq("orders.status", "paid")
+            .limit(1)
             .maybeSingle();
 
           if (data) {

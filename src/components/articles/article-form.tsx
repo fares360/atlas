@@ -63,7 +63,7 @@ export default function ArticleForm({ initialData }: { initialData?: any }) {
       // 2. طلب رابط الرفع من السيرفر
       const res = await fetch("/api/upload", {
         method: "POST",
-        body: JSON.stringify({ filename: file.name, contentType: file.type, folder: "articles/covers" }),
+        body: JSON.stringify({ contentType: file.type }),
       });
 
       if (!res.ok) throw new Error("فشل الاتصال بالسيرفر");
@@ -78,11 +78,12 @@ export default function ArticleForm({ initialData }: { initialData?: any }) {
          form.setValue("cover_image_url", data.publicUrl); 
       } else {
          // 4. الوضع الحقيقي: رفع الملف إلى Cloudflare
-         await fetch(data.uploadUrl, { 
+         const uploaded = await fetch(data.uploadUrl, { 
              method: "PUT", 
              body: file, 
              headers: { "Content-Type": file.type } 
          });
+         if (!uploaded.ok) throw new Error("فشل رفع الصورة");
          form.setValue("cover_image_url", data.publicUrl);
          toast.success("تم رفع الغلاف بنجاح");
       }

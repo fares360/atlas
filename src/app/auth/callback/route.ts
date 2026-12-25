@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { safeNext } from "@/lib/safe-next";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
   // إذا لم يتم تحديد وجهة "next"، نوجهه للصفحة الرئيسية أو الأطلس
-  const next = searchParams.get("next") ?? "/atlas";
+  const next = safeNext(searchParams.get("next"), "/atlas");
 
   if (code) {
     const cookieStore = await cookies();
@@ -56,5 +57,5 @@ export async function GET(request: Request) {
   }
 
   // في حالة حدوث خطأ، أعد المستخدم لصفحة الدخول مع رسالة خطأ
-  return NextResponse.redirect(`${origin}/login?error=auth_code_error`);
+  return NextResponse.redirect(`${origin}/auth/login?error=auth_code_error`);
 }

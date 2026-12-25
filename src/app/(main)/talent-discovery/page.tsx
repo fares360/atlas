@@ -4,12 +4,9 @@ import React from 'react';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { Quote, CheckCircle2, Globe, MapPin, MessageCircle, ScrollText, BrainCircuit } from 'lucide-react';
+import { whatsappLink } from '@/lib/whatsapp';
 
 export default function TalentDiscoveryPage() {
-  
-  // !!! هام: قم بتغيير رقم الهاتف هنا لرقم الواتساب الخاص بالمركز !!!
-  const whatsappNumber = "201000000000"; 
-
   return (
     <main className="min-h-screen bg-[#EEEBE2] text-[#3E2723] font-sans overflow-x-hidden">
       
@@ -252,7 +249,7 @@ export default function TalentDiscoveryPage() {
               </p>
               
               <a 
-                href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent("مرحباً، أرغب في حجز موعد لاختبار كشف الموهوبين (أونلاين).")}`}
+                href={whatsappLink("مرحباً، أرغب في حجز موعد لاختبار كشف الموهوبين (أونلاين).")}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center justify-center gap-2 bg-[#D4AF37] hover:bg-[#b89628] text-white py-4 px-6 rounded-xl font-bold text-lg transition-colors w-full group"
@@ -276,7 +273,7 @@ export default function TalentDiscoveryPage() {
               </p>
               
               <a 
-                href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent("مرحباً، أرغب في حجز موعد لاختبار كشف الموهوبين (حضور مباشر بالمقر).")}`}
+                href={whatsappLink("مرحباً، أرغب في حجز موعد لاختبار كشف الموهوبين (حضور مباشر بالمقر).")}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center justify-center gap-2 bg-[#2A5B68] hover:bg-[#1f444e] text-white py-4 px-6 rounded-xl font-bold text-lg transition-colors w-full"

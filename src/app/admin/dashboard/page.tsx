@@ -75,38 +75,6 @@ export default function AdminDashboard() {
             </div>
           ))}
         </div>
-
-        {/* قسم إدارة الكتب (مثال للتحكم في التوفر) */}
-        <div className="bg-white rounded-3xl border border-[#E6E2D3] overflow-hidden shadow-sm">
-          <div className="p-6 border-b border-[#E6E2D3] bg-[#F9F7F0]">
-            <h2 className="text-xl font-bold font-serif text-[#3E2723]">إدارة المجلدات</h2>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-right">
-              <thead>
-                <tr className="bg-[#F9F7F0]/50 text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                  <th className="px-6 py-4">المجلد</th>
-                  <th className="px-6 py-4">السعر</th>
-                  <th className="px-6 py-4">الحالة</th>
-                  <th className="px-6 py-4">إجراء</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E6E2D3]">
-                {/* هنا سيتم عمل Map للكتب من الداتابيز */}
-                <tr className="hover:bg-[#FDFBF7] transition-colors">
-                  <td className="px-6 py-4 font-bold text-sm text-[#3E2723]">الجزء الأول: مقاصد الفكر</td>
-                  <td className="px-6 py-4 text-sm">150 ج.م</td>
-                  <td className="px-6 py-4">
-                    <span className="px-3 py-1 rounded-full bg-green-100 text-green-700 text-xs font-bold">متاح</span>
-                  </td>
-                  <td className="px-6 py-4">
-                    <button className="text-[#2A5B68] text-xs font-bold hover:underline">تعديل</button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
       </div>
     </div>
   );

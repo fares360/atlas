@@ -30,10 +30,10 @@ export default function AdminChatPage() {
       if (session) {
         setAdminId(session.user.id);
         await fetchConversations();
-        subscribeToAll();
       }
     };
     init();
+    return subscribeToAll();
   }, []);
 
   useEffect(() => {

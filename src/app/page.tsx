@@ -119,7 +119,7 @@ export default function HomePage() {
           <ServiceCard
             title="تأهيل المراكز والمختصين"
             description="برامج اعتماد مهني وتطوير مؤسسي لمراكز الاستشارات الأسرية والممارسين في المجال التربوي."
-            href="/centers"
+            href="/programs/specialist-advisors"
             icon={GraduationCap}
             colorClass="text-[#3E2723]"
           />

@@ -42,5 +42,5 @@ export async function GET(request: NextRequest) {
     }
   }
   // في حالة الفشل
-  return NextResponse.redirect(`${origin}/login?error=confirmation_error`);
+  return NextResponse.redirect(`${origin}/auth/login?error=confirmation_error`);
 }

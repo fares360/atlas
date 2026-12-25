@@ -1,28 +1,13 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/current-user";
 import { ArticleFormData } from "@/types/article";
 import { revalidatePath } from "next/cache";
 
-// Helper to validate Admin access
-async function checkAdmin() {
-  const supabase = await createClient(); // ✅ تم إضافة await هنا
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error("Unauthorized");
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("is_admin")
-    .eq("id", user.id)
-    .single();
-
-  if (!profile?.is_admin) throw new Error("Forbidden: Admins only");
-  return user.id;
-}
-
 export async function createArticle(data: ArticleFormData) {
   try {
-    const authorId = await checkAdmin();
+    const authorId = await requireAdmin();
     const supabase = await createClient(); // ✅ تم إضافة await هنا
 
     const { error } = await supabase.from("articles").insert({
@@ -52,7 +37,7 @@ export async function createArticle(data: ArticleFormData) {
 
 export async function updateArticle(id: string, data: ArticleFormData) {
   try {
-    await checkAdmin();
+    await requireAdmin();
     const supabase = await createClient(); // ✅ تم إضافة await هنا
 
     const { error } = await supabase
@@ -83,7 +68,7 @@ export async function updateArticle(id: string, data: ArticleFormData) {
 
 export async function deleteArticle(id: string) {
   try {
-    await checkAdmin();
+    await requireAdmin();
     const supabase = await createClient(); // ✅ تم إضافة await هنا
 
     const { error } = await supabase.from("articles").delete().eq("id", id);
